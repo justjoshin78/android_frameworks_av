@@ -30,7 +30,10 @@ vintf_fragment {
 cc_binary {
     name: "cameraserver",
 
-    srcs: ["main_cameraserver.cpp"],
+    srcs: [
+        "OfflineProcService.cpp",
+        "main_cameraserver.cpp",
+    ],
 
     defaults: [
         "libcameraservice_deps",

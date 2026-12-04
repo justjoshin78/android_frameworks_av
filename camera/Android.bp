@@ -95,6 +95,7 @@ cc_library {
         // The headers for these interfaces will be available to any modules that
         // include libcamera_client, at the path "aidl/package/path/BnFoo.h"
         ":libcamera_client_aidl",
+        ":libcamera_client_offlineproc_aidl",
 
         // Source for camera interface parcelables, and manually-written interfaces
         "Camera.cpp",
@@ -108,6 +109,8 @@ cc_library {
         "ICamera.cpp",
         "ICameraClient.cpp",
         "ICameraRecordingProxy.cpp",
+        "OfflineParameters.cpp",
+        "OfflineProcClient.cpp",
         "VendorTagDescriptor.cpp",
         "camera2/CaptureRequest.cpp",
         "camera2/ConcurrentCamera.cpp",
@@ -199,6 +202,17 @@ filegroup {
         "aidl/android/hardware/camera2/ICameraInjectionSession.aidl",
         "aidl/android/hardware/camera2/ICameraOfflineSession.aidl",
         "aidl/android/hardware/camera2/CameraMetadataInfo.aidl",
+    ],
+    path: "aidl",
+}
+
+// Offline post-processing service used by the Nothing Camera. Native only:
+// OfflineParameters has no Java implementation.
+filegroup {
+    name: "libcamera_client_offlineproc_aidl",
+    srcs: [
+        "aidl/android/hardware/IOfflineProcClient.aidl",
+        "aidl/android/hardware/IOfflineProcService.aidl",
     ],
     path: "aidl",
 }

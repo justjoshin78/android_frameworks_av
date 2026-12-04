@@ -18,6 +18,7 @@
 //#define LOG_NDEBUG 0
 
 #include "CameraService.h"
+#include "OfflineProcService.h"
 #include <hidl/HidlTransportSupport.h>
 
 using namespace android;
@@ -33,6 +34,8 @@ int main(int argc __unused, char** argv __unused)
     sp<IServiceManager> sm = defaultServiceManager();
     ALOGI("ServiceManager: %p", sm.get());
     CameraService::instantiate();
+    // Offline post-processing service used by the Nothing Camera
+    OfflineProcService::instantiate();
     ALOGI("ServiceManager: %p done instantiate", sm.get());
     ProcessState::self()->startThreadPool();
 
