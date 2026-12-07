@@ -1436,9 +1436,27 @@ status_t Camera3Device::configureStreams(const CameraMetadata& sessionParams, in
 
 status_t Camera3Device::filterParamsAndConfigureLocked(const CameraMetadata& params,
         int operatingMode) {
+    // Keep the client package names that CameraDeviceClient adds for Nothing's
+    // camera HAL. They aren't advertised as session keys.
+    std::vector<int32_t> additionalKeys;
+    sp<VendorTagDescriptorCache> vtCache = VendorTagDescriptorCache::getGlobalVendorTagCache();
+    sp<VendorTagDescriptor> vTags = nullptr;
+    if (vtCache.get() != nullptr) {
+        vtCache->getVendorTagDescriptor(mVendorTagId, &vTags);
+    }
+    if (vTags.get() != nullptr) {
+        for (const char* name : {"com.nothing.device.package_name",
+                    "com.nothing.device.previous_package_name"}) {
+            uint32_t tag;
+            if (CameraMetadata::getTagFromName(name, vTags.get(), &tag) == OK) {
+                additionalKeys.push_back(static_cast<int32_t>(tag));
+            }
+        }
+    }
+
     CameraMetadata filteredParams;
     SessionConfigurationUtils::filterParameters(params, mDeviceInfo,
-            /*additionalKeys*/{}, mVendorTagId, filteredParams);
+            additionalKeys, mVendorTagId, filteredParams);
 
     camera_metadata_entry_t availableSessionKeys = mDeviceInfo.find(
             ANDROID_REQUEST_AVAILABLE_SESSION_KEYS);

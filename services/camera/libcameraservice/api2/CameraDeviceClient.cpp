@@ -23,11 +23,14 @@
 #endif
 //#define LOG_NDEBUG 0
 
+#include <mutex>
+
 #include <android-base/properties.h>
 #include <android-base/strings.h>
 #include <android/content/res/CameraCompatibilityInfo.h>
 #include <camera/CameraUtils.h>
 #include <camera/StringUtils.h>
+#include <camera/VendorTagDescriptor.h>
 #include <camera/camera2/CaptureRequest.h>
 #include <com_android_internal_camera_flags.h>
 #include <cutils/properties.h>
@@ -836,6 +839,50 @@ binder::Status CameraDeviceClient::beginConfigure() {
     return binder::Status::ok();
 }
 
+namespace {
+
+// Nothing's camera HAL picks its pipelines by client: it reads the package
+// names of the current and previous camera clients from these vendor tags in
+// the session parameters, which Nothing's camera service fills in. Without
+// them it can't set up the Nothing Camera's multi-camera photo session.
+std::mutex sNothingPackageLock;
+std::string sNothingPrevPackage;
+
+void addNothingPackageTags(const CameraMetadata& staticInfo, const std::string& packageName,
+        CameraMetadata* sessionParams) {
+    sp<VendorTagDescriptorCache> vtCache = VendorTagDescriptorCache::getGlobalVendorTagCache();
+    sp<VendorTagDescriptor> vTags = nullptr;
+    if (vtCache.get() != nullptr) {
+        vtCache->getVendorTagDescriptor(staticInfo.getVendorId(), &vTags);
+    }
+    if (vTags.get() == nullptr) return;
+
+    uint32_t packageTag, prevPackageTag;
+    if (CameraMetadata::getTagFromName("com.nothing.device.package_name", vTags.get(),
+                &packageTag) != OK ||
+            CameraMetadata::getTagFromName("com.nothing.device.previous_package_name",
+                vTags.get(), &prevPackageTag) != OK) {
+        return;
+    }
+
+    std::string prevPackage;
+    {
+        std::lock_guard<std::mutex> l(sNothingPackageLock);
+        prevPackage = sNothingPrevPackage.empty() ? packageName : sNothingPrevPackage;
+        sNothingPrevPackage = packageName;
+    }
+
+    // Byte tags, written as NUL-terminated strings
+    auto update = [sessionParams](uint32_t tag, const std::string& value) {
+        sessionParams->update(tag, reinterpret_cast<const uint8_t*>(value.c_str()),
+                value.size() + 1);
+    };
+    update(packageTag, packageName);
+    update(prevPackageTag, prevPackage);
+}
+
+}  // namespace
+
 binder::Status CameraDeviceClient::endConfigure(int operatingMode,
         const hardware::camera2::impl::CameraMetadataNative& sessionParams, int64_t startTimeMs,
         std::vector<int>* offlineStreamIds /*out*/) {
@@ -871,7 +918,9 @@ binder::Status CameraDeviceClient::endConfigure(int operatingMode,
         return res;
     }
 
-    status_t err = mDevice->configureStreams(sessionParams, operatingMode);
+    CameraMetadata halSessionParams(sessionParams);
+    addNothingPackageTags(mDevice->info(), getPackageName(), &halSessionParams);
+    status_t err = mDevice->configureStreams(halSessionParams, operatingMode);
     if (err == BAD_VALUE) {
         std::string msg = fmt::sprintf("Camera %s: Unsupported set of inputs/outputs provided",
                 mCameraIdStr.c_str());
