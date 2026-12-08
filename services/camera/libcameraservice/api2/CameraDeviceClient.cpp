@@ -919,7 +919,20 @@ binder::Status CameraDeviceClient::endConfigure(int operatingMode,
     }
 
     CameraMetadata halSessionParams(sessionParams);
-    addNothingPackageTags(mDevice->info(), getPackageName(), &halSessionParams);
+    // With the package name set, Nothing's HAL routes video sessions into
+    // its own EIS3 pipeline, which stalls after a few frames on this build.
+    // Photo sessions need it for the SAT zoom pipeline, so leave it out only
+    // when a stream feeds the video encoder.
+    bool hasVideoEncoderStream = false;
+    for (const auto& [id, info] : mStreamInfoMap) {
+        if (info.consumerUsage & GraphicBuffer::USAGE_HW_VIDEO_ENCODER) {
+            hasVideoEncoderStream = true;
+            break;
+        }
+    }
+    if (!hasVideoEncoderStream) {
+        addNothingPackageTags(mDevice->info(), getPackageName(), &halSessionParams);
+    }
     status_t err = mDevice->configureStreams(halSessionParams, operatingMode);
     if (err == BAD_VALUE) {
         std::string msg = fmt::sprintf("Camera %s: Unsupported set of inputs/outputs provided",
