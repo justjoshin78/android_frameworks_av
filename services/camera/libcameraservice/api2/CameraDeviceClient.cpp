@@ -923,9 +923,20 @@ binder::Status CameraDeviceClient::endConfigure(int operatingMode,
     // its own EIS3 pipeline, which stalls after a few frames on this build.
     // Photo sessions need it for the SAT zoom pipeline, so leave it out only
     // when a stream feeds the video encoder.
+    // mStreamInfoMap keeps entries for deleted streams, so only look at the
+    // streams that are still configured (including deferred ones).
+    std::vector<int32_t> liveStreamIds;
+    for (size_t i = 0; i < mConfiguredOutputs.size(); i++) {
+        liveStreamIds.push_back(mConfiguredOutputs.keyAt(i));
+    }
+    for (size_t i = 0; i < mDeferredStreams.size(); i++) {
+        liveStreamIds.push_back(mDeferredStreams[i]);
+    }
     bool hasVideoEncoderStream = false;
-    for (const auto& [id, info] : mStreamInfoMap) {
-        if (info.consumerUsage & GraphicBuffer::USAGE_HW_VIDEO_ENCODER) {
+    for (int32_t id : liveStreamIds) {
+        auto it = mStreamInfoMap.find(id);
+        if (it != mStreamInfoMap.end() &&
+                (it->second.consumerUsage & GraphicBuffer::USAGE_HW_VIDEO_ENCODER)) {
             hasVideoEncoderStream = true;
             break;
         }
